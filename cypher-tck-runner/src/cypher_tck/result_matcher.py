@@ -475,36 +475,10 @@ class ResultMatcher:
         Returns:
             Tuple of (match: bool, error_message: str)
         """
-        # Normalize column names: remove inner whitespace from function calls and
-        # normalize DISTINCT casing. This handles OpenCypher TCK tests that expect
-        # the literal source text (e.g., "cOuNt( * )") while the engine emits the
-        # canonical form ("cOuNt(*)").
-        def _norm_col(name: str) -> str:
-            n = re.sub(r'\s+', ' ', name).strip()
-            n = re.sub(r'\(\s+', '(', n)
-            n = re.sub(r'\s+\)', ')', n)
-            n = re.sub(r'\bDISTINCT\b', 'DISTINCT', n, flags=re.IGNORECASE)
-            # Normalize spaces around comparison operators in expression column names
-            # (e.g., "a.name = 'x'" → "a.name='x'", matching TCK source-text form)
-            n = re.sub(r'\s*=\s*', '=', n)
-            return n
-
-        norm_actual = {_norm_col(c): c for c in actual_columns}
-        norm_expected = {_norm_col(c): c for c in expected_columns}
-
-        # Check column names match (after normalization)
-        if set(norm_actual.keys()) != set(norm_expected.keys()):
+        # Column names are compared as written: openCypher names an unaliased column by its
+        # expression's text (Return4: `cOuNt( * )`), and clam does (S1 #637 slice B2).
+        if set(actual_columns) != set(expected_columns):
             return False, f"Column mismatch: expected {expected_columns}, got {actual_columns}"
-
-        # Build remap: actual_col → expected_col for mismatched names
-        col_remap = {
-            actual_col: norm_expected[norm_key]
-            for norm_key, actual_col in norm_actual.items()
-            if actual_col != norm_expected[norm_key]
-        }
-        if col_remap:
-            actual_rows = [{col_remap.get(k, k): v for k, v in row.items()} for row in actual_rows]
-            actual_columns = [col_remap.get(c, c) for c in actual_columns]
 
         # Convert to Polars DataFrames for comparison
         try:
